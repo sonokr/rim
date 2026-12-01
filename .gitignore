@@ -1,0 +1,29 @@
+# Build products and language caches
+build/
+.build/
+.swiftpm/
+DerivedData/
+__pycache__/
+*.py[cod]
+
+# Local development state and automation sessions
+.agent-jobs/
+.codex/
+.agents/
+.idea/
+.vscode/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+*.log
+
+# Environment files, signing identities, and provisioning data
+.env
+.env.*
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.mobileprovision
+*.provisionprofile
