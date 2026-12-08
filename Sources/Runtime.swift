@@ -100,11 +100,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var signals: [DispatchSourceSignal] = []
     private var paused = false
     private var lastError: String?
+    private var autoResume = AutoResume()
+    private var retry: DispatchWorkItem?
     private var testTimer: Timer?
     private var settings = AppSettings.standard
     private var settingsLoaded = false
     private let settingsStore = FileAppSettingsStore(url: RuntimePaths.settings)
-    private var settingsWindow: SettingsWindowController?
+    private let loginItems: LoginItemManaging = MainAppLoginItemManager()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -118,7 +120,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             installMenu()
             try applyConfiguredSettings()
             updateIcon()
-            if CommandLine.arguments.contains("--settings") { openSettings() }
             if let index = CommandLine.arguments.firstIndex(of: "--run-for"), CommandLine.arguments.count > index + 1,
                let seconds = Double(CommandLine.arguments[index + 1]), seconds > 0 {
                 testTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { _ in NSApp.terminate(nil) }
@@ -146,47 +147,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let description = lastError != nil ? "Error" : (paused ? "Paused" : "Display settings active")
         statusItem?.button?.toolTip = "Rim — \(description)"
         statusItem?.button?.setAccessibilityLabel("Rim — \(description)")
-        refreshSettingsWindow()
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        menu.removeAllItems()
-        let heading = NSMenuItem(title: "Rim", action: nil, keyEquivalent: "")
-        heading.isEnabled = false
-        menu.addItem(heading)
-        if let error = lastError {
-            let item = NSMenuItem(title: "Error: \(error)", action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
-        let rows = ((try? system?.displays()) ?? []).map {
-            (name: $0.name, state: paused ? "Paused" : settings.mode(for: $0).title)
-        }
-        let rowWidth = DisplayMenuRow.width(for: rows, font: menu.font)
-        let stateWidth = rows.map { DisplayMenuRow.textWidth($0.state, font: menu.font) }.max() ?? 0
-        for row in rows {
-            menu.addItem(DisplayMenuRow.item(name: row.name, state: row.state, width: rowWidth,
-                                            stateWidth: stateWidth, font: menu.font))
-        }
-        menu.addItem(.separator())
-        addItem(paused ? "Resume" : "Pause & Restore", #selector(togglePause))
-        addItem("Reapply Settings", #selector(reapply))
-        menu.addItem(.separator())
-        addItem("Settings…", #selector(openSettings), key: ",")
-        menu.addItem(.separator())
-        addItem("Quit & Restore", #selector(quit), key: "q")
-    }
-
-    private func addItem(_ title: String, _ action: Selector, key: String = "") {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        item.target = self
-        menu.addItem(item)
+        let resumeNote = autoResume.active
+            ? (autoResume.exhausted ? "Resumes when displays change or your Mac wakes" : "Resuming automatically…")
+            : nil
+        let state = StatusMenuState(
+            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            displays: (try? system?.displays()) ?? [],
+            settings: settings, paused: paused, error: lastError, resumeNote: resumeNote,
+            loginStatus: loginItems.status
+        )
+        StatusMenu.populate(menu, state: state, actions: StatusMenuActions(
+            toggleAutoHide: { [weak self] in self?.toggleAutoHide(on: $0) },
+            togglePause: { [weak self] in self?.togglePause() },
+            reapply: { [weak self] in self?.reapply() },
+            toggleLaunchAtLogin: { [weak self] in self?.toggleLaunchAtLogin() },
+            approveLaunchAtLogin: { [weak self] in self?.loginItems.openSystemSettings() },
+            quit: { NSApp.terminate(nil) }
+        ))
     }
 
     private func installObservers() {
-        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.scheduleApply() })
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.didActivateApplicationNotification] {
-            observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.scheduleApply() })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.environmentChanged(wake: false) })
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.environmentChanged(wake: true) })
+        }
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // While a retry is pending, leave it to the backoff. Once the budget is
+                // spent, Rim stays paused and these events only retry a failed restore.
+                guard let self else { return }
+                if !self.autoResume.active || self.autoResume.exhausted { self.scheduleApply() }
+            })
         }
         for sig in [SIGTERM, SIGINT, SIGHUP] {
             signal(sig, SIG_IGN)
@@ -197,18 +191,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // Display, wake, and session events. After a failure, only wake or a real
+    // change in connected displays starts another round of retries. Recovery
+    // itself posts screen-parameter notifications, which must not retry again.
+    private func environmentChanged(wake: Bool) {
+        guard autoResume.active else { scheduleApply(); return }
+        if autoResume.renew(displays: connectedDisplayIDs(), wake: wake) { scheduleRetry(after: 1) }
+        else if autoResume.exhausted { scheduleApply() } // Paused: only retries a failed restore.
+    }
+
+    private func connectedDisplayIDs() -> Set<String> {
+        Set(((try? system?.displays()) ?? []).map(\.uuid))
+    }
+
     private func scheduleApply() {
         pending?.cancel()
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            let wasPaused = self.paused
             do {
                 if self.paused { try self.controller?.restore() }
                 else { try self.applyConfiguredSettings(); self.lastError = nil }
             } catch {
-                let originalError = error.localizedDescription
-                do { try self.controller?.restore(); self.lastError = originalError }
-                catch { self.lastError = "\(originalError) / recovery: \(error.localizedDescription)" }
-                self.paused = true
+                self.restoreAfterFailure(error)
+                // An automatic apply that fails, typically while a display is being
+                // connected or disconnected, resumes by itself. A manual pause does not.
+                if !wasPaused { self.retryLater() }
             }
             self.updateIcon()
         }
@@ -216,9 +224,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: item)
     }
 
-    @objc private func togglePause() {
+    private func restoreAfterFailure(_ error: Error) {
+        let originalError = error.localizedDescription
+        do { try controller?.restore(); lastError = originalError }
+        catch { lastError = "\(originalError) / recovery: \(error.localizedDescription)" }
+        paused = true
+    }
+
+    private func retryLater() {
+        NSLog("Rim: unable to apply display settings: %@", lastError ?? "unknown error")
+        if let delay = autoResume.failed(displays: connectedDisplayIDs()) {
+            NSLog("Rim: retrying in %.0f s", delay)
+            scheduleRetry(after: delay)
+        } else {
+            NSLog("Rim: retries exhausted; waiting for a display change or wake")
+        }
+    }
+
+    // Kept apart from `pending`, which every notification reschedules.
+    private func scheduleRetry(after delay: TimeInterval) {
+        pending?.cancel()
+        retry?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.autoResume.active else { return }
+            self.retry = nil
+            do {
+                try self.applyConfiguredSettings()
+                self.autoResume.reset()
+                self.paused = false
+                self.lastError = nil
+                NSLog("Rim: display settings resumed automatically")
+            } catch {
+                self.restoreAfterFailure(error)
+                self.retryLater()
+            }
+            self.updateIcon()
+        }
+        retry = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func cancelAutoResume() {
+        retry?.cancel()
+        retry = nil
+        autoResume.reset()
+    }
+
+    private func togglePause() {
         guard let controller else { return }
         pending?.cancel()
+        cancelAutoResume()
         do {
             if paused { try applyConfiguredSettings() } else { try controller.restore() }
             paused.toggle()
@@ -226,23 +281,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch { lastError = error.localizedDescription; paused = true; showError(error) }
         updateIcon()
     }
-    @objc private func reapply() { paused = false; scheduleApply() }
-    @objc private func quit() { NSApp.terminate(nil) }
+    private func reapply() { cancelAutoResume(); paused = false; scheduleApply() }
 
-    @objc private func openSettings() {
-        if settingsWindow == nil {
-            settingsWindow = SettingsWindowController { [weak self] value in
-                guard let self else { return }
-                try self.saveSettings(value)
-            }
-        }
-        refreshSettingsWindow()
-        settingsWindow?.show()
+    private func toggleAutoHide(on display: Display) {
+        do { try saveSettings(settings.togglingAutoHide(on: display)) }
+        catch { showError(error) }
     }
 
-    private func refreshSettingsWindow() {
-        guard let settingsWindow else { return }
-        settingsWindow.update(settings: settings, displays: (try? system?.displays()) ?? [], paused: paused, error: lastError)
+    private func toggleLaunchAtLogin() {
+        do { try loginItems.toggle() }
+        catch { showError(RimError.message("Unable to change Launch at Login. \(error.localizedDescription)")) }
     }
 
     private func saveSettings(_ value: AppSettings) throws {
@@ -281,13 +329,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try controller.apply(settings: settings)
     }
 
+    // Opening Rim again while it runs tries to show its menu, where all of its settings live.
+    // Defer it so menu tracking does not start inside the reopen event.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openSettings()
-        return true
+        DispatchQueue.main.async { [weak self] in self?.statusItem?.button?.performClick(nil) }
+        return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         pending?.cancel()
+        cancelAutoResume()
         do { try controller?.restore(); return .terminateNow }
         catch {
             let alert = NSAlert()
@@ -300,6 +351,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showError(_ error: Error) {
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Rim"
         alert.informativeText = error.localizedDescription

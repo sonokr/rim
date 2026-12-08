@@ -12,7 +12,7 @@ The binary releases repository and tap keep their original names so that current
 
 ## Current status
 
-The current public test release is 0.1.6. It is ad-hoc signed and **not notarized**. The Cask requires macOS 26 or later (`depends_on macos: :tahoe`). The build target is macOS 14, but older systems have not been validated.
+The current public test release is 0.1.7. It is ad-hoc signed and **not notarized**. The Cask requires macOS 26 or later (`depends_on macos: :tahoe`). The build target is macOS 14, but older systems have not been validated.
 
 ```sh
 brew install --cask sonokr/tap/rim

@@ -21,6 +21,16 @@ struct AppSettings: Codable, Equatable {
     func mode(for display: Display) -> MenuBarMode {
         displayModes[display.uuid] ?? (display.builtIn ? builtInMode : externalMode)
     }
+
+    // Flips one display between Auto-hide and Always Show. A choice that matches
+    // the display type's default is stored as no override.
+    func togglingAutoHide(on display: Display) -> AppSettings {
+        var result = self
+        let mode: MenuBarMode = self.mode(for: display) == .autoHide ? .alwaysVisible : .autoHide
+        let typeDefault = display.builtIn ? builtInMode : externalMode
+        result.displayModes[display.uuid] = mode == typeDefault ? nil : mode
+        return result
+    }
 }
 
 struct FileAppSettingsStore {
@@ -88,6 +98,41 @@ struct FileBaselineStore: BaselineStore {
     func remove() throws {
         if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
     }
+}
+
+// Decides when Rim retries after an automatic apply fails, for example while a
+// display is being connected or disconnected. Retries are bounded. Only wake or
+// a change in the set of connected displays renews the budget, so the work-area
+// notifications that recovery itself posts cannot start a retry loop.
+// A manual pause is never resumed: the app calls reset() when the user takes over.
+struct AutoResume {
+    static let delays: [TimeInterval] = [1, 2, 4, 8, 16]
+    private(set) var active = false
+    private(set) var exhausted = false
+    private var attempts = 0
+    private var displays: Set<String> = []
+
+    // Records a failed automatic apply. Returns the delay before the next retry,
+    // or nil when the budget is spent until displays change or the Mac wakes.
+    mutating func failed(displays: Set<String>) -> TimeInterval? {
+        active = true
+        self.displays = displays
+        guard attempts < Self.delays.count else { exhausted = true; return nil }
+        defer { attempts += 1 }
+        return Self.delays[attempts]
+    }
+
+    // Returns true when a display or wake event should start a new round of retries.
+    mutating func renew(displays: Set<String>, wake: Bool) -> Bool {
+        guard active, wake || displays != self.displays else { return false }
+        attempts = 0
+        exhausted = false
+        self.displays = displays
+        return true
+    }
+
+    // Settings applied, or the user paused, resumed, or quit.
+    mutating func reset() { self = AutoResume() }
 }
 
 enum RimError: LocalizedError {

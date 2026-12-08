@@ -15,7 +15,7 @@ for architecture in $arch_list; do
   binary="$build_dir/bin/Rim-$architecture"
   xcrun swiftc -swift-version 5 -O -module-cache-path "$build_dir/ModuleCache" \
     -target "$architecture-apple-macos14.0" -framework AppKit -framework ServiceManagement \
-    Sources/Core.swift Sources/SkyLight.swift Sources/Brand.swift Sources/DisplayMenuRow.swift Sources/SettingsWindow.swift Sources/Runtime.swift Sources/main.swift \
+    Sources/Core.swift Sources/SkyLight.swift Sources/Brand.swift Sources/StatusMenu.swift Sources/Runtime.swift Sources/main.swift \
     -o "$binary"
   binaries+=("$binary")
 done

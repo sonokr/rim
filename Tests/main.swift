@@ -6,6 +6,7 @@ final class FakeSystem: MenuBarSystem {
     var overrides = ["internal": false, "external": true]
     var mutations: [String] = []
     var failNextOverride = false
+    var unplugOnOverride: String?
     var failRestoreGlobal = false
     var resetOverridesWhenSettingGlobal = false
     var failNextPublish = false
@@ -36,6 +37,12 @@ final class FakeSystem: MenuBarSystem {
     func setVisibilityOverride(_ enabled: Bool, on display: Display) throws {
         try beforeMutation?()
         if failNextOverride { failNextOverride = false; throw RimError.message("override failed") }
+        if unplugOnOverride == display.uuid {
+            // The display disappears while Rim is changing it.
+            unplugOnOverride = nil
+            screens.removeAll { $0.uuid == display.uuid }
+            throw RimError.message("display disconnected")
+        }
         mutations.append("\(display.uuid) \(enabled)"); overrides[display.uuid] = enabled
     }
 }
@@ -246,5 +253,58 @@ test("settings persist independently of recovery and invalid settings are retain
     try expect(backups.count == 1)
     let backup = try Data(contentsOf: backups[0])
     try expect(backup == invalid, "Explicitly replacing invalid settings must retain their original bytes")
+}
+func connected(_ system: FakeSystem) -> Set<String> { Set(system.screens.map(\.uuid)) }
+test("an apply interrupted by unplugging resumes automatically and still restores the original") {
+    let system = FakeSystem(); let store = MemoryStore()
+    let controller = MenuBarController(system: system, store: store)
+    var resume = AutoResume()
+    system.unplugOnOverride = "external"
+    try expectFailure { try controller.apply() }
+    try expect(!system.hidden && system.overrides == ["internal": false, "external": true], "A failed apply must restore")
+    try expect(resume.failed(displays: connected(system)) == AutoResume.delays[0])
+    try expect(!resume.renew(displays: connected(system), wake: false), "Recovery's own notifications must not renew retries")
+    try controller.apply() // The scheduled retry.
+    resume.reset()
+    try expect(system.hidden && system.overrides["internal"] == true)
+    system.screens.append(Display(id: 7, uuid: "external", name: "External", builtIn: false))
+    try controller.apply()
+    try expect(system.overrides["external"] == false)
+    try controller.restore()
+    try expect(!system.hidden && system.overrides == ["internal": false, "external": true] && store.baseline == nil)
+}
+test("persistent failures stop retrying until displays change or the Mac wakes") {
+    var resume = AutoResume()
+    var delays: [TimeInterval] = []
+    for _ in 0..<100 {
+        guard let delay = resume.failed(displays: ["internal", "external"]) else { break }
+        delays.append(delay)
+    }
+    try expect(delays == AutoResume.delays && resume.active && resume.exhausted)
+    try expect(!resume.renew(displays: ["external", "internal"], wake: false), "The same displays must not renew retries")
+    try expect(resume.renew(displays: ["internal"], wake: false) && !resume.exhausted)
+    try expect(resume.failed(displays: ["internal"]) == AutoResume.delays[0])
+    while resume.failed(displays: ["internal"]) != nil {}
+    try expect(resume.renew(displays: ["internal"], wake: true))
+}
+test("a manual pause or a successful apply never resumes automatically") {
+    var resume = AutoResume()
+    try expect(!resume.renew(displays: ["new"], wake: true), "Nothing resumes before a failure")
+    _ = resume.failed(displays: ["internal"])
+    resume.reset() // Pause & Restore, Resume, Quit, or a successful retry.
+    try expect(!resume.active && !resume.renew(displays: ["internal", "new"], wake: true))
+}
+test("toggling a display flips auto-hide and stores only differences from its type default") {
+    let builtIn = Display(id: 1, uuid: "internal", name: "Built-in", builtIn: true)
+    let external = Display(id: 2, uuid: "external", name: "External", builtIn: false)
+    var settings = AppSettings.standard.togglingAutoHide(on: external)
+    try expect(settings.mode(for: external) == .alwaysVisible && settings.displayModes == ["external": .alwaysVisible])
+    settings = settings.togglingAutoHide(on: builtIn)
+    try expect(settings.mode(for: builtIn) == .autoHide && settings.displayModes["internal"] == .autoHide)
+    settings = settings.togglingAutoHide(on: external).togglingAutoHide(on: builtIn)
+    try expect(settings == .standard, "Toggling back must leave no override")
+    var explicit = AppSettings.standard
+    explicit.displayModes["external"] = .autoHide
+    try expect(explicit.togglingAutoHide(on: external).displayModes["external"] == .alwaysVisible)
 }
 print("\(count) tests passed. No real system settings were changed.")

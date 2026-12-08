@@ -19,8 +19,8 @@ if journal.exists():
 
 before = diagnostic()
 print("BASELINE\n" + before, flush=True)
-print("Testing normal app exit with the settings window...", flush=True)
-subprocess.run([str(exe), "--settings", "--run-for", "2"], check=True, timeout=15)
+print("Testing normal app exit...", flush=True)
+subprocess.run([str(exe), "--run-for", "2"], check=True, timeout=15)
 time.sleep(0.5)
 assert state(diagnostic()) == state(before), "Normal exit did not restore the baseline"
 print("PASS normal exit restores baseline", flush=True)

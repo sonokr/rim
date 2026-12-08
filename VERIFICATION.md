@@ -4,9 +4,9 @@ This is a summary of what has been tested and what has not. Rim changes native m
 
 ## Automated tests
 
-`bash scripts/test.sh` runs 24 tests. None of them touch real display settings.
+`bash scripts/test.sh` runs 28 tests, plus a check of the real status menu. None of them touch real display settings.
 
-- **15 policy, recovery, and settings tests.** They cover saving the baseline before any change, per-display application, restoring the original state, and keeping the original data on reapply. They also cover the following cases:
+- **19 policy, recovery, and settings tests.** They cover saving the baseline before any change, per-display application, restoring the original state, and keeping the original data on reapply. They also cover the following cases:
   - A failed save leaves settings unchanged.
   - A failed apply rolls back.
   - A display that reconnects with a different numeric ID is restored by UUID.
@@ -15,19 +15,20 @@ This is a summary of what has been tested and what has not. Rim changes native m
   - Corrupt or future-format data is rejected without being deleted.
   - Notifications fire after a change is committed, with no loop on unchanged reapply.
   - Restore ordering is correct when the native auto-hide change clears a per-display override.
+  - An apply interrupted by a display disconnect is rolled back, a later reapply succeeds, and the original state is still restored after the display reconnects.
+  - Checking or unchecking a display flips only that display, and toggling back leaves no stored override.
+  - The automatic retry policy is bounded, is not renewed by Rim's own work-area notifications, and does nothing after a manual pause. The app's timer wiring around it is not unit-tested.
 - **9 Cask generation tests.** They check the manifest, archive name, version, architectures, SHA-256, and the notarization disclosure.
 
 ## Native UI checks
 
-`bash scripts/verify-settings-ui.sh` drives the real AppKit settings controls with in-memory stand-ins for display control and login items, so it changes no real settings. It covers:
+`scripts/test.sh` also builds the real status menu with in-memory displays and login items, so it changes no real settings. It covers:
 
-- Defaults, per-display choices, and reset to defaults.
-- Save failure and editing while paused.
-- Login item approval-pending and failure states.
-- Scrolling with many displays, and the minimum window size.
-- Closing and reopening the window.
+- The menu layout, the default checkmarks, and checking or unchecking individual displays.
+- The paused, error, and automatic-resume notes, and editing while paused.
+- Launch at Login on, off, approval-pending, failure, and unavailable states.
 
-Menu rows use standard text fields. Display names align left and statuses align right. The shared trailing edge, expansion with menu width, and truncation of long names were checked.
+Settings live only in the menu; there is no settings window. The menu has not yet been inspected by eye on hardware.
 
 The menu bar icons use a 7×7 pixel grid. All three states were rendered at 1× and 2×, with 18 pt images and only fully opaque or transparent edges. They were checked on light and dark backgrounds.
 
@@ -40,11 +41,11 @@ Earlier builds were tested on Apple Silicon with macOS 26 and macOS 27, using on
 - `SIGKILL` of a running instance, followed by automatic recovery from the saved baseline. Settings, overrides, and work area matched the pre-test state.
 - Work-area updates in an already-running AppKit process, without restarting it. Releases before 0.1.1 left a stale top inset in such processes.
 
-The current release app also opened its settings window and restored the exact native state on normal exit.
+The 0.1.6 release app, which still had a settings window, also opened it and restored the exact native state on normal exit.
 
 ## Packaging and distribution checks
 
-For the current test release (0.1.6):
+For the 0.1.6 test release:
 
 - Universal (`arm64` and `x86_64`) build, strict ad-hoc signature, version, and build number.
 - The published archive contains only the executable, `Info.plist`, app icon, and signature resources. It contains no source or credentials. Builds from the public source also include the MIT license notice.
@@ -61,5 +62,5 @@ The downloaded app was not launched through Gatekeeper by the automated checks. 
 - Real cable changes and sleep/wake.
 - Intel hardware. The binary contains an `x86_64` slice, but it has not been run on Intel.
 - Upgrading between published versions through Homebrew.
-- Launch at Login from `/Applications`. From a build directory the system reports the login item as not found, so the app disables the switch and explains why.
+- Launch at Login from `/Applications`. From a build directory the system reports the login item as not found, so the app disables the menu item and explains why in its tooltip.
 - macOS versions older than those listed above.

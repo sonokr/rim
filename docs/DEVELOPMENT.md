@@ -9,11 +9,10 @@ Rim is a small AppKit menu bar app. It depends only on system frameworks (AppKit
 | `Sources/Core.swift` | Display policy, baseline saving, apply and restore |
 | `Sources/SkyLight.swift` | Private macOS APIs, native settings, work-area renotification |
 | `Sources/Brand.swift` | Vector drawing for the app icon and menu bar state icons |
-| `Sources/DisplayMenuRow.swift` | Menu row: display name on the left, status text on the right |
-| `Sources/SettingsWindow.swift` | Settings window using standard AppKit controls; Launch at Login via ServiceManagement |
+| `Sources/StatusMenu.swift` | The status menu, where all settings live; Launch at Login via ServiceManagement |
 | `Sources/Runtime.swift` | Menu bar app, display-change observers, recovery process |
 | `Sources/main.swift` | Entry point and diagnostic commands |
-| `Tests/` | Logic tests, settings UI test, and a long-running AppKit work-area monitor |
+| `Tests/` | Logic tests, status menu check, and a long-running AppKit work-area monitor |
 | `scripts/` | Build, icon generation, packaging, and hardware verification |
 | `.github/workflows/distribution-preview.yml` | Manually triggered packaging preview |
 
@@ -26,19 +25,11 @@ bash scripts/test.sh
 
 Building needs Xcode or the Command Line Tools. Python 3 is used for icon packing, Cask generation, and hardware tests. No packages are downloaded.
 
-`test.sh` runs 15 policy, recovery, and settings tests and 9 Cask generation tests. None touch real display settings.
+`test.sh` runs 19 policy, recovery, and settings tests, a check of the real status menu with in-memory displays and login items, and 9 Cask generation tests. None touch real display settings.
 
 The default build targets the host CPU. Set `SCREENBAR_ARCHS='arm64 x86_64'` for a Universal Binary, and `SCREENBAR_BUILD_DIR` to change the output directory. For packaging and signing, see [DISTRIBUTION.md](DISTRIBUTION.md).
 
 For compatibility with earlier installs, the bundle identifier (`local.screenbar.app`), the `Application Support/ScreenBar` directory, and the `SCREENBAR_*` variables keep their original names.
-
-### Settings UI check
-
-```sh
-bash scripts/verify-settings-ui.sh
-```
-
-This drives the real AppKit controls. Display control and login items are replaced by in-memory stand-ins, so no real settings change.
 
 ### Hardware checks
 
@@ -78,6 +69,8 @@ Displays are identified by UUID, not by the numeric ID, which can change across 
 
 Changes are driven by notifications: display reconfiguration, wake, Space change, and app activation. Rim applies them after things settle. It does not poll.
 
+If an automatic apply fails, typically while a display is being connected or disconnected, Rim restores the original settings and retries after 1, 2, 4, 8, and 16 seconds. Only wake or a change in the set of connected display UUIDs starts a new round, so the work-area notifications that recovery posts cannot cause a retry loop. While waiting, Space and app-activation events are ignored. A manual pause is never resumed automatically. Each failure and retry is written to the system log with the prefix `Rim:`.
+
 ### Work-area renotification
 
 Changing a per-display override alone can leave a stale `NSScreen.visibleFrame` in running apps. After a change is committed, Rim briefly toggles the native setting and back to force a work-area notification. Because that toggle can clear per-display overrides, Rim reapplies them before notifying. An unchanged reapply does not renotify.
@@ -88,7 +81,7 @@ Rim saves a baseline to `~/Library/Application Support/ScreenBar/baseline.json` 
 
 The baseline is written ahead of the change. A separate watchdog process waits while Rim runs and restores from the baseline if Rim exits, including after a crash or `SIGKILL`. The baseline for a disconnected display, and the baseline after a failed restore, are kept for the next attempt.
 
-User preferences live in `settings.json` in the same directory. They are independent of the baseline and keyed by display UUID, and preferences for disconnected displays are kept. If saving fails, the new policy is not applied. If applying fails, Rim pauses and tries to restore. An unreadable settings file is preserved and reported as an error, and loading is retried on resume. If the user explicitly saves new settings over an unreadable file, the old data is first copied to `settings-unreadable-<UUID>.json`.
+User preferences live in `settings.json` in the same directory. They are independent of the baseline and keyed by display UUID, and preferences for disconnected displays are kept. If saving fails, the new policy is not applied. If applying fails, Rim pauses and tries to restore. If an automatic apply fails instead, Rim resumes by itself as described above. An unreadable settings file is preserved and reported as an error, and loading is retried on resume. If the user explicitly saves new settings over an unreadable file, the old data is first copied to `settings-unreadable-<UUID>.json`.
 
 Resume checks that saved settings load and that the watchdog starts before anything is applied. Required private APIs are resolved at run time. If one is missing, Rim does not change settings.
 

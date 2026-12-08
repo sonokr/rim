@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.6-3977a8" alt="Version 0.1.6">
+  <img src="https://img.shields.io/badge/version-0.1.7-3977a8" alt="Version 0.1.7">
   <img src="https://img.shields.io/badge/Swift-AppKit-f05138" alt="Swift and AppKit">
   <img src="https://img.shields.io/badge/status-prototype-8a6d3b" alt="Prototype">
 </p>
@@ -31,9 +31,10 @@ Rim is a macOS menu bar utility that sets the menu bar behavior separately for a
 ## Features
 
 - **Per-display behavior.** Controls the standard macOS menu bar.
-- **Native macOS settings.** Save defaults for built-in and external displays, plus overrides for individual displays.
+- **Everything in the menu.** Check a display to auto-hide its menu bar, uncheck it to always show it. There is no separate settings window.
 - **Abstract pixel icons.** A shared 8-bit mark for the app and menu bar.
 - **Menu bar control.** Pause, resume, and quit from the menu bar. Rim does not appear in the Dock.
+- **Automatic recovery.** If applying settings fails after a display change, Rim restores the original settings and retries automatically.
 - **Restores your settings when you are done.** Rim saves your settings from before launch and restores them on quit. If Rim is force-quit, a separate recovery process tries to restore them.
 - **Stays on your Mac.** Rim makes no network connections and does not ask for Accessibility, Screen Recording, or Automation permission.
 
@@ -48,11 +49,11 @@ brew install --cask sonokr/tap/rim
 open /Applications/Rim.app
 ```
 
-Rim 0.1.6 is an **experimental, ad-hoc signed, unnotarized test release**. macOS may block the first launch. Verify the download source and follow [Apple's guidance](https://support.apple.com/102445) to allow it in **System Settings → Privacy & Security**, if appropriate. The Cask preserves quarantine and does not change macOS security settings.
+Rim 0.1.7 is an **experimental, ad-hoc signed, unnotarized test release**. macOS may block the first launch. Verify the download source and follow [Apple's guidance](https://support.apple.com/102445) to allow it in **System Settings → Privacy & Security**, if appropriate. The Cask preserves quarantine and does not change macOS security settings.
 
 Dismiss the initial warning with **Done** before opening Privacy & Security. If Rim's **Open Anyway** entry is missing, quit and reopen System Settings to refresh the page, then choose **Open Anyway** and confirm **Open**.
 
-You can also download the app from [Releases](https://github.com/sonokr/screenbar-releases/releases/tag/v0.1.6). Source code is available under the [MIT License](LICENSE). See the [distribution guide](docs/DISTRIBUTION.md) for packaging details.
+You can also download the app from [Releases](https://github.com/sonokr/screenbar-releases/releases/tag/v0.1.7). Source code is available under the [MIT License](LICENSE). See the [distribution guide](docs/DISTRIBUTION.md) for packaging details.
 
 ### Build from source
 
@@ -94,25 +95,26 @@ The built app is ad-hoc signed. It is not signed with a Developer ID and not not
 
 | Menu item | Action |
 | --- | --- |
+| A display under **Auto-hide Menu Bar** | Checked: the menu bar auto-hides on that display. Unchecked: it is always shown |
 | Pause & Restore | Restores the settings from before launch |
 | Resume | Reapplies the per-display settings |
 | Reapply Settings | Checks and applies settings for the current display configuration |
-| Settings… | Opens settings for per-display behavior and Launch at Login |
+| Launch at Login | Turns Launch at Login on or off |
 | Quit & Restore | Restores the settings from before launch, then quits |
 
-### Settings
+### Per-display settings
 
-Choose **Settings…** from the menu bar icon. For **Built-in Display** and **External Displays**, choose either **Always Show** or **Auto-hide**. Under **Connected Displays**, you can set an individual display. Choose **Use Default** to make it follow the Built-in Display or External Displays setting again. Individual settings carry over to future connections and launches. In the menu, display names appear on the left and their current states align on the right as plain text.
+Every connected display is listed under **Auto-hide Menu Bar**. Choose a display to check or uncheck it. A display you have never changed follows its type: external displays are checked and the built-in display is unchecked. Your choices are remembered per display and carry over to future connections and launches.
 
-Changes are saved and applied immediately. While Rim is paused, changes are only saved, and they are applied when you resume. **Reset to Defaults** returns the menu bar settings to their initial state. It does not change Launch at Login.
+Changes are saved and applied immediately. While Rim is paused, changes are only saved, and they are applied when you resume.
 
 ### Launch at Login
 
-Opening Settings does not register Rim as a login item, and Rim never turns on **Launch at Login** automatically.
+Rim never turns on **Launch at Login** by itself, and opening the menu does not register it as a login item.
 
-Whether the **Launch at Login** switch is available depends on how macOS sees the app. Launching the current build from the build directory returns `SMAppService.notFound`, so the switch is disabled there. Moving the app to the Applications folder is not a confirmed fix: registering from the Applications folder is still unverified.
+Whether the **Launch at Login** item is available depends on how macOS sees the app. Launching the current build from the build directory returns `SMAppService.notFound`, so the item is disabled there. Moving the app to the Applications folder is not a confirmed fix: registering from the Applications folder is still unverified.
 
-When the switch is available, turn it on in Settings. If macOS asks for approval, choose **Open System Settings** and approve Rim there.
+When the item is available, choose it to turn Launch at Login on. If macOS asks for approval, Rim opens Login Items in System Settings so you can approve it there. Until you do, the menu also shows **Approve in System Settings…**.
 
 ## FAQ
 
