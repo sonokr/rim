@@ -25,12 +25,22 @@ final class SessionLock {
     deinit { flock(fd, LOCK_UN); close(fd) }
 }
 
+// Re-launch this exact binary. argv[0] is chosen by whoever starts the process and
+// may be a bare name resolved against the current directory, which could start a
+// different executable. The loader-provided path always names the running image.
+func ownExecutable() throws -> URL {
+    guard let url = Bundle.main.executableURL else {
+        throw RimError.message("Unable to locate the Rim executable.")
+    }
+    return url.resolvingSymlinksInPath()
+}
+
 // A separate, idle process restores the write-ahead journal if the app is killed.
 // It neither polls nor changes any setting while the parent is alive.
 func startWatchdog() throws -> Process {
     let pipe = Pipe()
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+    process.executableURL = try ownExecutable()
     process.arguments = ["--watchdog", String(getpid())]
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice
@@ -81,7 +91,7 @@ func freshDiagnostic() throws {
     // AppKit caches visibleFrame inside a running process. Measure in a fresh
     // process so a stale cache cannot look like a work-area regression.
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+    process.executableURL = try ownExecutable()
     process.arguments = ["--diagnose"]
     try process.run()
     process.waitUntilExit()
