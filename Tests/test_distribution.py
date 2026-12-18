@@ -2,6 +2,7 @@
 import hashlib
 import json
 import pathlib
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -39,6 +40,13 @@ class CaskGenerationTests(unittest.TestCase):
         self.assertIn('releases/download/v#{version}/Rim-#{version}-universal.zip', content)
         self.assertIn('app "Rim.app"', content)
         self.assertNotIn('zap ', content)
+
+    def test_cask_quits_current_and_legacy_identifier(self):
+        with (ROOT / 'Resources/Info.plist').open('rb') as file:
+            identifier = plistlib.load(file)['CFBundleIdentifier']
+        self.assertEqual(identifier, 'io.github.sonokr.rim')
+        self.assertEqual(self.generate().returncode, 0)
+        self.assertIn(f'uninstall quit: ["{identifier}", "local.screenbar.app"]', self.output.read_text())
 
     def test_unsigned_requires_explicit_draft(self):
         self.receipt['notarized'] = False
