@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Rim</string>
-<key>CFBundleIdentifier</key><string>local.screenbar.app</string>
+<key>CFBundleIdentifier</key><string>io.github.sonokr.rim</string>
 <key>CFBundleName</key><string>Rim</string>
 <key>CFBundleDisplayName</key><string>Rim</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>

@@ -54,9 +54,11 @@ content = header + f'''cask "rim" do
 
   app "Rim.app"
 
-  uninstall quit: "local.screenbar.app"
+  uninstall quit: ["io.github.sonokr.rim", "local.screenbar.app"]
 {notice}end
 '''
+# Quit also lists the pre-0.1.8 identifier (local.screenbar.app) so a copy
+# installed before the rename is still asked to quit and restore.
 # No zap stanza: removing the recovery journal before restoration can strand
 # native settings. Keep the small user-state directory on uninstall.
 args.output.parent.mkdir(parents=True, exist_ok=True)
