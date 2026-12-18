@@ -8,7 +8,7 @@ import re
 parser = argparse.ArgumentParser()
 parser.add_argument('--manifest', type=pathlib.Path, required=True)
 parser.add_argument('--output', type=pathlib.Path, required=True)
-parser.add_argument('--repository', default='sonokr/screenbar-releases')
+parser.add_argument('--repository', default='sonokr/rim-releases')
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument('--draft', action='store_true')
 mode.add_argument('--allow-unnotarized', action='store_true')

@@ -65,7 +65,7 @@ receipt = dict(version=sys.argv[2], archive=archive.name, architectures=['arm64'
 print(archive)
 PY
 cask_output="$output_dir/homebrew-tap/Casks/rim.rb"
-repository="${SCREENBAR_RELEASE_REPOSITORY:-sonokr/screenbar-releases}"
+repository="${SCREENBAR_RELEASE_REPOSITORY:-sonokr/rim-releases}"
 if [ "$mode" = '--preview' ]; then
   python3 scripts/generate-cask.py --manifest "$output_dir/manifest.json" \
     --output "$cask_output" --repository "$repository" --draft

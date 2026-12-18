@@ -53,7 +53,7 @@ Rim 0.1.7 is an **experimental, ad-hoc signed, unnotarized test release**. macOS
 
 Dismiss the initial warning with **Done** before opening Privacy & Security. If Rim's **Open Anyway** entry is missing, quit and reopen System Settings to refresh the page, then choose **Open Anyway** and confirm **Open**.
 
-You can also download the app from [Releases](https://github.com/sonokr/screenbar-releases/releases/tag/v0.1.7). Source code is available under the [MIT License](LICENSE). See the [distribution guide](docs/DISTRIBUTION.md) for packaging details.
+You can also download the app from [Releases](https://github.com/sonokr/rim-releases/releases/tag/v0.1.7). Source code is available under the [MIT License](LICENSE). See the [distribution guide](docs/DISTRIBUTION.md) for packaging details.
 
 ### Build from source
 
