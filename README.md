@@ -114,6 +114,8 @@ Rim never turns on **Launch at Login** by itself, and opening the menu does not 
 
 Whether the **Launch at Login** item is available depends on how macOS sees the app. Launching the current build from the build directory returns `SMAppService.notFound`, so the item is disabled there. Moving the app to the Applications folder is not a confirmed fix: registering from the Applications folder is still unverified.
 
+Rim changed its bundle identifier after 0.1.7. If you turned Launch at Login on in 0.1.7 or earlier, turn it off before upgrading, or remove the old Rim entry in **System Settings → General → Login Items** afterward, then turn it on again from Rim's menu.
+
 When the item is available, choose it to turn Launch at Login on. If macOS asks for approval, Rim opens Login Items in System Settings so you can approve it there. Until you do, the menu also shows **Approve in System Settings…**.
 
 ## FAQ

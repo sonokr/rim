@@ -29,7 +29,7 @@ Building needs Xcode or the Command Line Tools. Python 3 is used for icon packin
 
 The default build targets the host CPU. Set `SCREENBAR_ARCHS='arm64 x86_64'` for a Universal Binary, and `SCREENBAR_BUILD_DIR` to change the output directory. For packaging and signing, see [DISTRIBUTION.md](DISTRIBUTION.md).
 
-For compatibility with earlier installs, the bundle identifier (`local.screenbar.app`), the `Application Support/ScreenBar` directory, and the `SCREENBAR_*` variables keep their original names.
+The bundle identifier is `io.github.sonokr.rim`. Releases up to 0.1.7 used `local.screenbar.app`, which the Cask still lists in `uninstall quit` so older copies are asked to quit and restore. For compatibility with earlier installs, the `Application Support/ScreenBar` directory (including its lock and recovery journal) and the `SCREENBAR_*` variables keep their original names.
 
 ### Hardware checks
 
