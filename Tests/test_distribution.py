@@ -35,7 +35,7 @@ class CaskGenerationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         content = self.output.read_text()
         self.assertIn(self.receipt['sha256'], content)
-        self.assertIn('github.com/sonokr/screenbar-releases/', content)
+        self.assertIn('github.com/sonokr/rim-releases/', content)
         self.assertNotIn('github.com/sonokr/rim/', content)
         self.assertIn('releases/download/v#{version}/Rim-#{version}-universal.zip', content)
         self.assertIn('app "Rim.app"', content)

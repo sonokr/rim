@@ -5,7 +5,7 @@
 | Repository | Contents |
 | --- | --- |
 | [sonokr/rim](https://github.com/sonokr/rim) (public) | Source, tests, development docs, packaging scripts |
-| [sonokr/screenbar-releases](https://github.com/sonokr/screenbar-releases) (public) | Binary releases and the product README |
+| [sonokr/rim-releases](https://github.com/sonokr/rim-releases) (public) | Binary releases and the product README |
 | [sonokr/homebrew-tap](https://github.com/sonokr/homebrew-tap) (public) | Homebrew Cask |
 
 The binary releases repository and tap keep their original names so that current install URLs keep working.
@@ -47,7 +47,7 @@ Before publishing, check that:
 - `codesign --verify --strict --all-architectures` passes.
 - Version, build number, manifest, `SHA256SUMS`, and the Cask all agree.
 
-`SCREENBAR_*` environment variables keep their original names. The download repository defaults to `sonokr/screenbar-releases`; override it with `SCREENBAR_RELEASE_REPOSITORY`.
+`SCREENBAR_*` environment variables keep their original names. The download repository defaults to `sonokr/rim-releases`; override it with `SCREENBAR_RELEASE_REPOSITORY`.
 
 ### GitHub workflow
 
@@ -57,7 +57,7 @@ Before publishing, check that:
 
 1. Commit the source to the public `sonokr/rim` repository.
 2. Build with `--unnotarized`, then inspect the ZIP and verify signatures, architectures, and checksums.
-3. Create a draft prerelease on `sonokr/screenbar-releases` with the exact ZIP, manifest, and checksum file.
+3. Create a draft prerelease on `sonokr/rim-releases` with the exact ZIP, manifest, and checksum file.
 4. Publish it as an experimental prerelease. Confirm the ZIP downloads without authentication and the checksum matches.
 5. Copy the generated Cask to `sonokr/homebrew-tap/Casks/rim.rb`, then commit and push. Do not publish a Cask before its binary URL is available.
 6. Verify Homebrew install and uninstall, ideally with an isolated app directory. Keep the READMEs and [VERIFICATION.md](../VERIFICATION.md) accurate.
